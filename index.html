@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conectar WhatsApp Business</title>
+<style>
+  :root{
+    --bg:#0e1116; --panel:#161b22; --line:#242c38;
+    --txt:#e6edf3; --dim:#8b949e; --fb:#1877f2; --ok:#2ea043; --err:#f85149;
+    --mono: ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);
+       font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+       display:flex;justify-content:center;padding:40px 16px}
+  .wrap{width:100%;max-width:640px}
+  h1{font-size:22px;margin:0 0 4px}
+  .sub{color:var(--dim);margin:0 0 28px;font-size:14px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px;margin-bottom:16px}
+  button{background:var(--fb);border:0;border-radius:8px;color:#fff;cursor:pointer;
+         font-size:16px;font-weight:600;height:46px;padding:0 26px;width:100%}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .badge{display:inline-block;font-size:11px;letter-spacing:.4px;text-transform:uppercase;
+         background:#1f6feb22;color:#58a6ff;border:1px solid #1f6feb55;
+         padding:3px 9px;border-radius:99px;margin-bottom:14px}
+  .log{font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-all;
+       background:#0b0e13;border:1px solid var(--line);border-radius:8px;
+       padding:14px;max-height:340px;overflow:auto;color:var(--dim)}
+  .log .ok{color:var(--ok)} .log .err{color:var(--err)} .log .hl{color:var(--txt)}
+  .kv{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;font-size:13px;margin-top:14px}
+  .kv div:nth-child(odd){color:var(--dim)}
+  .kv div:nth-child(even){font-family:var(--mono);word-break:break-all}
+  .warn{background:#3d2a0033;border:1px solid #9e6a0355;color:#e3b341;
+        border-radius:8px;padding:12px;font-size:13px;margin-bottom:16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Conectar WhatsApp Business</h1>
+  <p class="sub">Embedded Signup · <span id="modeLabel">—</span></p>
+
+  <div id="cfgWarn" class="warn" hidden></div>
+
+  <div class="card">
+    <span class="badge" id="badge">Listo</span>
+    <button id="btn" onclick="launchWhatsAppSignup()">Continuar con Facebook</button>
+    <div class="kv" id="assets" hidden>
+      <div>WABA ID</div><div id="k_waba">—</div>
+      <div>Phone number ID</div><div id="k_phone">—</div>
+      <div>Business ID</div><div id="k_biz">—</div>
+      <div>Token</div><div id="k_token">—</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="color:var(--dim);font-size:12px;margin-bottom:10px">CONSOLA</div>
+    <div class="log" id="log">Esperando…</div>
+  </div>
+
+</div>
+
+<script src="./config.js"></script>
+<script>
+const CFG = window.ES_CONFIG || {};
+const logEl = document.getElementById('log');
+let SESSION = {};   // acá se van guardando waba_id / phone_number_id / business_id
+
+function log(msg, cls){
+  const t = new Date().toLocaleTimeString('es-AR');
+  const line = document.createElement('div');
+  if (cls) line.className = cls;
+  line.textContent = `[${t}] ${msg}`;
+  if (logEl.textContent === 'Esperando…') logEl.textContent = '';
+  logEl.appendChild(line);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+// ---- chequeo de config -------------------------------------------------
+(function checkCfg(){
+  const missing = [];
+  if (!CFG.APP_ID || CFG.APP_ID.startsWith('PONE')) missing.push('APP_ID');
+  if (!CFG.CONFIG_ID || CFG.CONFIG_ID.startsWith('PONE')) missing.push('CONFIG_ID');
+  document.getElementById('modeLabel').textContent =
+    CFG.COEXISTENCE ? 'modo Coexistencia' : 'modo Cloud API';
+  if (missing.length){
+    const w = document.getElementById('cfgWarn');
+    w.hidden = false;
+    w.textContent = 'Falta completar en config.js: ' + missing.join(', ');
+    document.getElementById('btn').disabled = true;
+  }
+})();
+
+// ---- SDK ---------------------------------------------------------------
+window.fbAsyncInit = function() {
+  FB.init({
+    appId: CFG.APP_ID,
+    autoLogAppEvents: true,
+    xfbml: true,
+    version: CFG.GRAPH_VERSION || 'v26.0'
+  });
+  log('SDK inicializado (' + (CFG.GRAPH_VERSION || 'v26.0') + ')', 'ok');
+};
+
+// ---- listener de sesión: acá llegan los IDs ----------------------------
+window.addEventListener('message', (event) => {
+  if (!event.origin.endsWith('facebook.com')) return;
+  try {
+    const data = JSON.parse(event.data);
+    if (data.type !== 'WA_EMBEDDED_SIGNUP') return;
+
+    if (data.event === 'CANCEL') {
+      if (data.data.error_message) {
+        log('ERROR reportado: ' + data.data.error_message +
+            ' (code ' + data.data.error_code + ', session ' + data.data.session_id + ')', 'err');
+      } else {
+        log('Flujo abandonado en la pantalla: ' + data.data.current_step, 'err');
+      }
+      return;
+    }
+
+    // FINISH / FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING / etc.
+    SESSION = data.data || {};
+    log('Evento: ' + data.event, 'ok');
+    log(JSON.stringify(SESSION, null, 2), 'hl');
+
+    document.getElementById('assets').hidden = false;
+    document.getElementById('k_waba').textContent  = SESSION.waba_id || '—';
+    document.getElementById('k_phone').textContent = SESSION.phone_number_id || '(lo busca el server)';
+    document.getElementById('k_biz').textContent   = SESSION.business_id || '—';
+  } catch {
+    log('message no-JSON: ' + event.data);
+  }
+});
+
+// ---- callback con el code ---------------------------------------------
+const fbLoginCallback = (response) => {
+  if (!response.authResponse) {
+    log('Sin authResponse (canceló o falló el login)', 'err');
+    return;
+  }
+  const code = response.authResponse.code;
+  log('Code recibido, TTL 30s → mandando al server…', 'ok');
+  exchange(code);
+};
+
+async function exchange(code){
+  document.getElementById('badge').textContent = 'Intercambiando token…';
+  try {
+    const r = await fetch('/api/exchange', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        code,
+        waba_id: SESSION.waba_id || null,
+        phone_number_id: SESSION.phone_number_id || null,
+        pass: CFG.CLIENT_SECRET_PASS || ''
+      })
+    });
+    const j = await r.json();
+    if (!r.ok) {
+      log('Server error: ' + JSON.stringify(j, null, 2), 'err');
+      document.getElementById('badge').textContent = 'Falló';
+      return;
+    }
+    log('OK server:\n' + JSON.stringify(j, null, 2), 'ok');
+    document.getElementById('k_token').textContent =
+      j.access_token ? j.access_token.slice(0,18) + '… (guardado en logs del server)' : '—';
+    if (j.phone_numbers && j.phone_numbers.length) {
+      document.getElementById('k_phone').textContent =
+        j.phone_numbers.map(p => p.display_phone_number + ' → ' + p.id).join(' | ');
+    }
+    document.getElementById('badge').textContent = 'Conectado';
+  } catch (e) {
+    log('Fetch falló: ' + e.message, 'err');
+    document.getElementById('badge').textContent = 'Falló';
+  }
+}
+
+// ---- launcher ----------------------------------------------------------
+const launchWhatsAppSignup = () => {
+  const extras = { setup: {} };
+  if (CFG.COEXISTENCE) {
+    // esto es lo que reemplaza la pantalla de selección de WABA
+    // por la de "conectá tu cuenta de WhatsApp Business existente"
+    extras.featureType = 'whatsapp_business_app_onboarding';
+    extras.sessionInfoVersion = '3';
+  }
+  log('Abriendo Embedded Signup… extras=' + JSON.stringify(extras));
+  FB.login(fbLoginCallback, {
+    config_id: CFG.CONFIG_ID,
+    response_type: 'code',
+    override_default_response_type: true,
+    extras
+  });
+};
+</script>
+<script async defer crossorigin="anonymous" src="https://connect.facebook.net/es_LA/sdk.js"></script>
+</body>
+</html>
