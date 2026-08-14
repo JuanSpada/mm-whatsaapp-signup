@@ -32,7 +32,7 @@ dejá solo **WhatsApp accounts** (si pedís catálogos, páginas, etc. te suma p
 
 **Webhooks (WhatsApp Business Account):** callback `https://tu-proyecto.vercel.app/api/webhook`,
 verify token = el de tu env var. Suscribite a: `messages`, `smb_message_echoes`,
-`history`, `account_update`.
+`smb_app_state_sync`, `history`, `account_update`.
 
 ## 3. Deploy
 

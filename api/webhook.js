@@ -16,10 +16,16 @@ export default async function handler(req, res) {
 
   if (req.method === 'POST') {
     // En coexistencia acá te van a llegar:
-    //   messages            -> mensajes entrantes
-    //   smb_message_echoes  -> lo que el dueño manda desde el celu (app WhatsApp Business)
-    //   history             -> sincronización del historial (ventana de ~24hs post-onboarding)
-    console.log('[WH]', JSON.stringify(req.body));
+    //   messages            -> mensajes entrantes de clientes (+ statuses de lo enviado por API)
+    //   smb_message_echoes  -> lo que el comercial manda a mano desde la app WhatsApp Business
+    //   smb_app_state_sync  -> sincronización de contactos desde el celu
+    //   history             -> sincronización del historial (ventana corta post-onboarding)
+    //   account_update      -> desconexión / cambios de estado de la cuenta
+    for (const entry of req.body?.entry || []) {
+      for (const change of entry.changes || []) {
+        console.log(`[WH:${change.field}] waba=${entry.id}`, JSON.stringify(change.value));
+      }
+    }
     return res.status(200).send('EVENT_RECEIVED');
   }
 

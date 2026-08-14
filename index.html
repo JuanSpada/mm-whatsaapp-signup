@@ -189,6 +189,22 @@ async function exchange(code){
   }
 }
 
+async function copyToken(){
+  const tok = document.getElementById('tokenBox').textContent;
+  try {
+    await navigator.clipboard.writeText(tok);
+    document.getElementById('copyBtn').textContent = 'Copiado ✓';
+  } catch {
+    // fallback: seleccionar el texto para copiar a mano
+    const range = document.createRange();
+    range.selectNodeContents(document.getElementById('tokenBox'));
+    const sel = window.getSelection();
+    sel.removeAllRanges(); sel.addRange(range);
+    document.getElementById('copyBtn').textContent = 'Copiá con Cmd+C';
+  }
+  setTimeout(() => document.getElementById('copyBtn').textContent = 'Copiar token', 2500);
+}
+
 // ---- launcher ----------------------------------------------------------
 const launchWhatsAppSignup = () => {
   const extras = { setup: {} };
