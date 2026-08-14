@@ -54,6 +54,12 @@
     </div>
   </div>
 
+  <div class="card" id="tokenCard" hidden>
+    <div style="color:var(--dim);font-size:12px;margin-bottom:10px">ACCESS TOKEN · copialo y guardalo ahora</div>
+    <div class="log" id="tokenBox" style="max-height:140px;color:var(--txt)"></div>
+    <button id="copyBtn" style="margin-top:10px" onclick="copyToken()">Copiar token</button>
+  </div>
+
   <div class="card">
     <div style="color:var(--dim);font-size:12px;margin-bottom:10px">CONSOLA</div>
     <div class="log" id="log">Esperando…</div>
@@ -165,8 +171,13 @@ async function exchange(code){
       return;
     }
     log('OK server:\n' + JSON.stringify(j, null, 2), 'ok');
-    document.getElementById('k_token').textContent =
-      j.access_token ? j.access_token.slice(0,18) + '… (guardado en logs del server)' : '—';
+    if (j.access_token) {
+      document.getElementById('k_token').textContent = j.access_token.slice(0,18) + '… (completo abajo ↓)';
+      document.getElementById('tokenCard').hidden = false;
+      document.getElementById('tokenBox').textContent = j.access_token;
+    } else {
+      document.getElementById('k_token').textContent = '—';
+    }
     if (j.phone_numbers && j.phone_numbers.length) {
       document.getElementById('k_phone').textContent =
         j.phone_numbers.map(p => p.display_phone_number + ' → ' + p.id).join(' | ');
